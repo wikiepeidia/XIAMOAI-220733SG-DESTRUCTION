@@ -52,6 +52,18 @@ When the phone is already in Fastboot mode, use these read-only checks with only
 .\.tools\platform-tools\fastboot.exe getvar is-userspace
 ```
 
+## Test vbmeta preflight
+
+Use the three originals from the `images/` directory of the Global `ice` Fastboot archive for `V13.0.24.0.SGMMIXM`. Put `vbmeta.img`, `vbmeta_system.img`, and `vbmeta_vendor.img` in `vbmeta/stock-V13.0.24.0.SGMMIXM/`, or pass that directory with `-StockDirectory`. The script compares each file against the SHA-256 of the matching stock image.
+
+```powershell
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Offline
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Android
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Fastboot
+```
+
+`Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
+
 ## Local ROM files
 
 Git ignores these folders in the repo root. Create them as needed.
