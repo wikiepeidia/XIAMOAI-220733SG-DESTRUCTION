@@ -2,9 +2,20 @@
 
 A Windows PowerShell lab for experimenting with Generic System Images (GSIs) on the Redmi A1. Xiaomi lists `220733SG` as a Redmi A1 model. [Xiaomi user guide](https://alsgp0.fds.api.xiaomi.com/xiaomi-b2c-i18n-upload/user-guides/99fed17467d28a57e5ff1a2eccd8ff75.pdf#page=5)
 
+## Confirmed ROM
+
+**LineageOS 20 (Android 13)** booted via Dynamic System Updates (DSU) on the Redmi A1 `220733SG` (`ice`). ADB confirmed `sys.boot_completed=1` for build `20.0-20251021-UNOFFICIAL-a64_bvN`. The owner reported that Bluetooth did not work in the guest. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-20-td/lineage-20.0-20251021-UNOFFICIAL-a64_bvN.img.gz/download)
+
+<p>
+  <img src="Pictures/Screenshot_20261209-193734_Setup%20Wizard.png" alt="LineageOS setup wizard on the Redmi A1" width="260">
+  <img src="Pictures/Screenshot_20261209-194337_Param%C3%A8tres.png" alt="About device showing Android 13 and LineageOS 20 build 20251021 a64_bvN" width="260">
+</p>
+
+Use DSU for ROM experiments on this phone. It boots the GSI as a guest and keeps the stock system available. This test used a one-time boot, so a normal restart should return to stock Android. [Android DSU guide](https://developer.android.com/topic/dsu)
+
 ## Current device state
 
-Snapshot from the device report captured after unlocking the bootloader.
+Stock baseline verified before the LineageOS DSU boot.
 
 | Check | Observed value |
 | --- | --- |
@@ -12,7 +23,7 @@ Snapshot from the device report captured after unlocking the bootloader.
 | Firmware | Global (`ice_global`), `V13.0.24.0.SGMMIXM`, Android 12 (SDK 31), security patch `2024-09-01` |
 | Kernel and userspace | `armv7l` kernel, `armeabi-v7a` primary ABI, `armeabi-v7a,armeabi` ABI list, 64-bit ABI list unset |
 | Treble and VNDK | Treble enabled, VNDK `31` |
-| Partitions | A/B updates, Virtual A/B, and dynamic partitions enabled, active slot `_b` |
+| Partitions | A/B updates, Virtual A/B, and dynamic partitions enabled, stock boot confirmed on slot `_a` |
 | Bootloader | Unlocked (`ro.boot.flash.locked=0`, `ro.boot.verifiedbootstate=orange`), `ro.boot.vbmeta.device_state` unset |
 
 **Boot behavior reported by the owner** — dm-verity has not been patched. At startup the phone displays a dm-verity verification warning and says it will power off in five seconds unless the power button is pressed. Pressing it allows Android to boot. The ADB report captures the bootloader indicators above. The dm-verity patch status comes from the owner.
