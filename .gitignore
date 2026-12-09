@@ -1,0 +1,19 @@
+# Local tools and device reports
+/.tools/
+/reports/
+
+# ROM downloads, partition images, and device backups
+/gsi/
+/roms/
+/images/
+/vbmeta/
+/firmware/
+/backup/
+/backups/
+
+# Loose images and Xiaomi firmware packages
+*.img
+*.img.*
+vbmeta*.bin
+/*_images_*.tgz
+/miui_*.zip
