@@ -37,7 +37,7 @@ Stock baseline verified before the LineageOS DSU boot.
 | Partitions | A/B updates, Virtual A/B, and dynamic partitions enabled, stock boot confirmed on slot `_a` |
 | Bootloader | Unlocked (`ro.boot.flash.locked=0`, `ro.boot.verifiedbootstate=orange`), `ro.boot.vbmeta.device_state` unset |
 
-**Boot behavior reported by the owner** — dm-verity has not been patched. At startup the phone displays a dm-verity verification warning and says it will power off in five seconds unless the power button is pressed. Pressing it allows Android to boot. The ADB report captures the bootloader indicators above. The dm-verity patch status comes from the owner.
+**Boot behavior reported by the owner** — the phone sometimes shows a dm-verity warning and powers off after five seconds unless the power button is pressed. The owner previously tried flashing with dm-verity disabled. The live vbmeta contents and the cause of the warning remain unverified.
 
 ## Set up ADB and Fastboot
 
@@ -74,6 +74,53 @@ When the phone is already in Fastboot mode, use these read-only checks with only
 .\.tools\platform-tools\fastboot.exe getvar is-userspace
 ```
 
+## Run a GSI through DSU
+
+1. **Pick the right architecture.** The tested images use `a64` or `arm32_binder64`, meaning 32-bit ARM userspace with 64-bit Binder. For a One UI port or another experiment, check that the maintainer offers that variant with an A/B system-as-root layout. An `arm64`-only release is incompatible with the tested setup. [Andy Yan’s variant guide](https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-td/)
+2. **Prepare a gzip-compressed raw image.** The two LineageOS `.img.gz` downloads are ready to use. For the TrebleDroid `.img.xz`, we decompressed the image and recompressed the same bytes with gzip. If a future image uses Android sparse format, use `simg2img` before compressing. Pass the uncompressed raw size to DSU. [Android DSU guide](https://developer.android.com/topic/dsu#launch-dsu)
+
+| Tested guest | Raw system image bytes | Guest userdata used in the test |
+| --- | ---: | ---: |
+| LineageOS 20 `20251021` | `1649119232` | `4294967296` |
+| LineageOS 21 `20261109` | `1815896064` | `2147483648` |
+| TrebleDroid AOSP `ci-20230905` | `1407373312` | `2147483648` |
+
+3. **Stage and start the guest from stock Android.** The PowerShell example uses the exact LineageOS 21 release linked above. Plug in only the Redmi and authorise USB debugging. Starting a new install can erase the previous DSU guest and its data, so copy out anything you want to keep first.
+
+```powershell
+$adb = '.\.tools\platform-tools\adb.exe'
+$image = Get-Item -LiteralPath '.\gsi\lineage-21.0-20261109-UNOFFICIAL-a64_bvN.img.gz' -ErrorAction Stop
+$sha256 = '7000876dee2b0f6f0814431626c495b0f254b00456c88964dee2a68473b3b146'
+$remote = "/storage/emulated/0/Download/romlab-$($image.Name)"
+
+$device = & $adb -d shell 'getprop ro.product.model; getprop ro.product.device; getprop ro.build.version.release; getprop sys.boot_completed'
+if ($LASTEXITCODE -ne 0 -or ($device -join '/') -ne '220733SG/ice/12/1') {
+    throw 'Expected fully booted stock Android 12 on the Redmi A1.'
+}
+if ((Get-FileHash -LiteralPath $image.FullName -Algorithm SHA256).Hash -ne $sha256) {
+    throw 'The local archive does not match the release checksum.'
+}
+
+& $adb -d push $image.FullName $remote
+if ($LASTEXITCODE -ne 0) { throw 'ADB upload failed.' }
+$deviceHash = & $adb -d shell sha256sum $remote
+if ($LASTEXITCODE -ne 0 -or ($deviceHash -split '\s+')[0] -ne $sha256) {
+    throw 'The uploaded archive did not pass verification.'
+}
+
+& $adb -d shell am start -W -n com.android.dynsystem/.VerificationActivity `
+    -a android.os.image.action.START_INSTALL -d "file://$remote" `
+    --el KEY_SYSTEM_SIZE 1815896064 --el KEY_USERDATA_SIZE 2147483648
+```
+
+4. **Boot and verify.** Wait for the **Dynamic System Updates** notification to say the image is ready. Unlock the phone and scroll down in the notification shade if it is below the other alerts. Tap **Restart** or **Khởi động lại**. If the five-second dm-verity warning appears, press **Power** once. First boot took a few minutes. Wait for `sys.boot_completed=1`, then check the build and exercise the hardware you care about.
+
+```powershell
+& $adb -d shell 'getprop sys.boot_completed; getprop ro.build.display.id; gsi_tool status'
+```
+
+5. **Return to stock and clean up.** Reboot normally from the one-time guest. Once the vbmeta preflight confirms stock Android, use **Discard** in the DSU notification or run `gsi_tool wipe` to delete the guest. Remove the staged `.img.gz` copy from the phone’s Downloads folder separately. On this Redmi, `gsi_tool wipe` reclaimed the guest storage but reported a metadata-key cleanup error. After another stock reboot, the status was `normal` and the DSU notification was gone.
+
 ## Test vbmeta preflight
 
 Use the three originals from the `images/` directory of the Global `ice` Fastboot archive for `V13.0.24.0.SGMMIXM`. Put `vbmeta.img`, `vbmeta_system.img`, and `vbmeta_vendor.img` in `vbmeta/stock-V13.0.24.0.SGMMIXM/`, or pass that directory with `-StockDirectory`. The script compares each file against the SHA-256 of the matching stock image.
@@ -85,6 +132,8 @@ Use the three originals from the `images/` directory of the Global `ice` Fastboo
 ```
 
 `Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
+
+The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. A permanent flash and a vbmeta write remain untested.
 
 ## Local ROM files
 
