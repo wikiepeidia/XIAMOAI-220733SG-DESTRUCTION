@@ -11,7 +11,11 @@ A Windows PowerShell lab for experimenting with Generic System Images (GSIs) on 
   <img src="Pictures/Screenshot_20261209-194337_Param%C3%A8tres.png" alt="About device showing Android 13 and LineageOS 20 build 20251021 a64_bvN" width="260">
 </p>
 
-Use DSU for ROM experiments on this phone. It boots the GSI as a guest and keeps the stock system available. This test used a one-time boot, so a normal restart should return to stock Android. [Android DSU guide](https://developer.android.com/topic/dsu)
+**LineageOS 21 (Android 14)** booted via DSU on the same Redmi A1. ADB confirmed `sys.boot_completed=1` for the November 9, 2026 build `21.0-20261109-UNOFFICIAL-a64_bvN`. This is the highest Android version confirmed on this phone so far. The owner reported the same Bluetooth issue as on LineageOS 20. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-td/lineage-21.0-20261109-UNOFFICIAL-a64_bvN.img.gz/download)
+
+<img src="Pictures/Screenshot_20261209-200112_Defini%C3%A7%C3%B5es.png" alt="About device showing Android 14 and the November 2026 LineageOS 21 build" width="260">
+
+Use DSU for ROM experiments on this phone. It boots the GSI as a guest and keeps the stock system available. These tests used one-time boots, so a normal restart returns to stock Android. [Android DSU guide](https://developer.android.com/topic/dsu)
 
 ## Current device state
 
