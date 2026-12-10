@@ -238,6 +238,12 @@ With Magisk root active, [Optimize_Magiskroot.ps1](scripts/Optimize_Magiskroot.p
 .\scripts\Optimize_Magiskroot.ps1 -Mode Restore
 ```
 
+### Demonstration of Rooted Redmi A1
+
+[![Demonstration of Rooted Redmi A1](https://img.youtube.com/vi/59-ZVnZFiF4/maxresdefault.jpg)](https://youtu.be/59-ZVnZFiF4)
+
+[Watch on YouTube](https://youtu.be/59-ZVnZFiF4)
+
 ## Local ROM files
 
 Git ignores these folders in the repo root. Create them as needed.
