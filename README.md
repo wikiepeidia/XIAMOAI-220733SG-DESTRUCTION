@@ -205,7 +205,6 @@ The Redmi A1 (`220733SG` / `ice`) runs an `armv7l` kernel with an `armeabi-v7a` 
 <p>
   <img src="Pictures/Screenshot_20261210-192435.png" alt="Magisk 31.1 patching stock boot.img on Redmi A1 showing armeabi-v7a and All done" width="260">
   <img src="Pictures/Screenshot_20261210-213322.png" alt="Magisk 31.1 installed on Redmi A1 with Ramdisk Yes and Wi-Fi active" width="260">
-  <img src="Pictures/Screenshot_20261210-213323.png" alt="Magisk 31.1 installed on Redmi A1 confirmation screenshot" width="260">
 </p>
 
 4. **Pull and flash in Fastboot (active slot `_a`):** Pull the patched image to `images/stock-V13.0.24.0.SGMMIXM/`, reboot to bootloader (`adb reboot bootloader`), and flash `boot_a` (keeping the stock `boot.img` ready to restore if needed). Confirmed working on `V13.0.24.0.SGMMIXM` (`31.1:MAGISKSU`).
