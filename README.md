@@ -209,6 +209,17 @@ The Redmi A1 (`220733SG` / `ice`) runs an `armv7l` kernel with an `armeabi-v7a` 
 
 4. **Pull and flash in Fastboot (active slot `_a`):** Pull the patched image to `images/stock-V13.0.24.0.SGMMIXM/`, reboot to bootloader (`adb reboot bootloader`), and flash `boot_a` (keeping the stock `boot.img` ready to restore if needed). Confirmed working on `V13.0.24.0.SGMMIXM` (`31.1:MAGISKSU`).
 
+> [!NOTE]
+> **Superuser prompt notice:** The Magisk "Request Superuser" popup often does not appear automatically (especially for ADB `Shell` or background tools). If `su` returns `Permission denied`, open the **Magisk** app → **Superuser** tab and toggle access on manually.
+
+### Magisk modules & extras
+
+Because the Redmi A1 uses a 32-bit `armeabi-v7a` (`armv7l`) userspace/kernel, stick to `armeabi-v7a` or shell/data-only modules:
+
+- **Verbose boot (`dmesg` + `logcat` on screen):** [Chainfire LiveBoot](https://www.apkmirror.com/apk/chainfire/liveboot/) (`universal` APK with `armeabi-v7a` support; open LiveBoot, grant Superuser in Magisk, and test before rebooting). *(Avoid `symbuzzer/livebootmodule`—its `libdaemonize.so` is `arm64`-only and will not run on `armv7l`.)*
+- **Bootloop protection:** [YetAnotherBootloopProtector](https://github.com/Magisk-Modules-Alt-Repo/YetAnotherBootloopProtector) — auto-disables broken modules if a module-induced bootloop occurs.
+- **Systemless Hosts:** Enable **Systemless hosts** in Magisk Settings (or create `/data/adb/modules/hosts`) for system-wide `/etc/hosts` ad blocking (e.g., with AdAway).
+
 ### Root memory & zRAM tuning (`Optimize_Magiskroot.ps1`)
 
 With Magisk root active, [Optimize_Magiskroot.ps1](scripts/Optimize_Magiskroot.ps1) resizes `/dev/block/zram0` (stock is `1440743424` bytes / ~1374 MB with `lz4`), tunes VM sysctls (`vm.swappiness=180`, `vm.page-cluster=0`, `vm.vfs_cache_pressure=100`, `vm.dirty_background_ratio=5`, `vm.dirty_ratio=15`), trims caches, and optionally installs a Magisk `service.d` boot script (`/data/adb/service.d/99-redmi-a1-zram.sh`).
