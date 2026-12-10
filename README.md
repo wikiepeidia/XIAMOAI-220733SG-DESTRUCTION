@@ -217,6 +217,9 @@ The Redmi A1 (`220733SG` / `ice`) runs an `armv7l` kernel with an `armeabi-v7a` 
 Because the Redmi A1 uses a 32-bit `armeabi-v7a` (`armv7l`) userspace/kernel, stick to `armeabi-v7a` or shell/data-only modules:
 
 - **Verbose boot (`dmesg` + `logcat` on screen):** [Chainfire LiveBoot](https://www.apkmirror.com/apk/chainfire/liveboot/) (`universal` APK with `armeabi-v7a` support; open LiveBoot, grant Superuser in Magisk, and test before rebooting). *(Avoid `symbuzzer/livebootmodule`—its `libdaemonize.so` is `arm64`-only and will not run on `armv7l`.)*
+
+<img src="Pictures/Liveboot.jpg" alt="Chainfire LiveBoot displaying live green and yellow logcat output on the Redmi A1 boot screen" width="260">
+
 - **Bootloop protection:** [YetAnotherBootloopProtector](https://github.com/Magisk-Modules-Alt-Repo/YetAnotherBootloopProtector) — auto-disables broken modules if a module-induced bootloop occurs.
 - **Systemless Hosts:** Enable **Systemless hosts** in Magisk Settings (or create `/data/adb/modules/hosts`) for system-wide `/etc/hosts` ad blocking (e.g., with AdAway).
 
