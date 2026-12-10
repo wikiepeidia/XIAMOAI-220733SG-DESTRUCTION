@@ -21,7 +21,7 @@ Stock baseline verified before GSI and root experiments.
 | Partitions | A/B updates, Virtual A/B, and dynamic partitions enabled, stock boot confirmed on slot `_a` |
 | Bootloader | Unlocked (`ro.boot.flash.locked=0`, `ro.boot.verifiedbootstate=orange`), `ro.boot.vbmeta.device_state` unset |
 
-**Boot behavior reported by the owner** — the phone sometimes shows a dm-verity warning and powers off after five seconds unless the power button is pressed.
+**Boot behavior reported by the owner** — the phone shows a 5-second dm-verity warning and powers off unless **Power** is pressed. This is explained by the owner's earlier `mtkclient` LiveDVD (`livedvd6`) session, which flashed both `vbmeta_a` and `vbmeta_b` with `fastboot --disable-verity --disable-verification` (`Rewriting vbmeta struct at offset: 0`). That also leaves `ro.boot.veritymode` unset and allows modified `boot` images (such as Magisk) to boot without re-flashing `vbmeta`.
 
 ## Set up ADB and Fastboot
 
@@ -93,7 +93,9 @@ Use the three originals from the `images/` directory of the Global `ice` Fastboo
 
 `Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
 
-The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. A permanent flash and a vbmeta write remain untested.
+The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. Both `vbmeta_a` and `vbmeta_b` were already flashed with `--disable-verity --disable-verification` in an earlier `livedvd6` session, which explains the 5-second dm-verity boot prompt and why Magisk-patched `boot_a` booted directly without modifying `vbmeta` again.
+
+<img src="Pictures/vbmeta_disable_verity_livedvd6.jpg" alt="Terminal on livedvd6 showing fastboot --disable-verity --disable-verification flash vbmeta_a and vbmeta_b" width="320">
 
 ## Confirmed ROM (GSI)
 
@@ -200,7 +202,11 @@ The Redmi A1 (`220733SG` / `ice`) runs an `armv7l` kernel with an `armeabi-v7a` 
 2. **Install Magisk and push `boot.img`** to `/storage/emulated/0/Download/boot.img` over ADB.
 3. **Patch in the Magisk app:** Open **Magisk** → **Install** → **Select and Patch a File**, pick `Download/boot.img`, and tap **Let's Go**. Magisk detects `armeabi-v7a`, patches the ramdisk (`Pre-init storage partition: md_udc`), and writes `Download/magisk_patched-31100_GLM3N.img`.
 
-<img src="Pictures/Screenshot_20261210-192435.png" alt="Magisk 31.1 patching stock boot.img on Redmi A1 showing armeabi-v7a and All done" width="260">
+<p>
+  <img src="Pictures/Screenshot_20261210-192435.png" alt="Magisk 31.1 patching stock boot.img on Redmi A1 showing armeabi-v7a and All done" width="260">
+  <img src="Pictures/Screenshot_20261210-213322.png" alt="Magisk 31.1 installed on Redmi A1 with Ramdisk Yes and Wi-Fi active" width="260">
+  <img src="Pictures/Screenshot_20261210-213323.png" alt="Magisk 31.1 installed on Redmi A1 confirmation screenshot" width="260">
+</p>
 
 4. **Pull and flash in Fastboot (active slot `_a`):** Pull the patched image to `images/stock-V13.0.24.0.SGMMIXM/`, reboot to bootloader (`adb reboot bootloader`), and flash `boot_a` (keeping the stock `boot.img` ready to restore if needed). Confirmed working on `V13.0.24.0.SGMMIXM` (`31.1:MAGISKSU`).
 
