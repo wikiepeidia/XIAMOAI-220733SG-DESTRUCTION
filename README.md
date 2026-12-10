@@ -2,6 +2,9 @@
 
 A Windows PowerShell lab for experimenting with Generic System Images (GSIs) on the Redmi A1. Xiaomi lists `220733SG` as a Redmi A1 model. [Xiaomi user guide](https://alsgp0.fds.api.xiaomi.com/xiaomi-b2c-i18n-upload/user-guides/99fed17467d28a57e5ff1a2eccd8ff75.pdf#page=5)
 
+> [!WARNING]
+> **Hardware / Stock Connectivity Disclaimer:** On this specific test unit, **both Wi-Fi and Bluetooth fail on stock Android 12 (`V13.0.24.0.SGMMIXM`)** because the MediaTek Connsys/WMT connectivity subsystem does not initialize (`vendor.connsys.driver.ready=no`, `/dev/wmtdetect` and `/dev/stpbt` missing). The Bluetooth (and Wi-Fi) failures reported in the DSU GSI sections below therefore do **not** prove those GSIs are broken on a healthy Redmi A1. Whether this unit's connectivity failure existed prior to earlier flashing/vbmeta experiments or is a hardware/modem fault is unconfirmed without root `dmesg` or pre-modification logs. See [Wi-Fi and Bluetooth failure analysis](#wi-fi-and-bluetooth-failure-analysis-stock-android-12).
+
 ## Confirmed ROM
 
 **LineageOS 20 (Android 13)** booted via Dynamic System Updates (DSU) on the Redmi A1 `220733SG` (`ice`). ADB confirmed `sys.boot_completed=1` for build `20.0-20251021-UNOFFICIAL-a64_bvN`. The owner reported that Bluetooth did not work in the guest. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-20-td/lineage-20.0-20251021-UNOFFICIAL-a64_bvN.img.gz/download)
@@ -38,6 +41,64 @@ Stock baseline verified before the LineageOS DSU boot.
 | Bootloader | Unlocked (`ro.boot.flash.locked=0`, `ro.boot.verifiedbootstate=orange`), `ro.boot.vbmeta.device_state` unset |
 
 **Boot behavior reported by the owner** — the phone sometimes shows a dm-verity warning and powers off after five seconds unless the power button is pressed. The owner previously tried flashing with dm-verity disabled. The live vbmeta contents and the cause of the warning remain unverified.
+
+## Wi-Fi and Bluetooth failure analysis (Stock Android 12)
+
+Diagnostics collected over ADB on stock Android 12 (`V13.0.24.0.SGMMIXM`, `gsi_tool status` = `normal`, SoC `MT6761V/WBB`, Connsys chip ID `0x6761`) show that **both Wi-Fi and Bluetooth fail at the MediaTek Connsys/WMT kernel-driver layer**, not in Android userspace or a GSI.
+
+### Root cause summary
+
+- **Connsys/WMT drivers are not loaded:** `/vendor/lib/modules/` contains `wmt_drv.ko`, `wmt_chrdev_wifi.ko`, `wlan_drv_gen4m.ko`, `bt_drv_connac1x.ko`, `fmradio_drv_mt6631.ko`, and `gps_drv.ko`, but `lsmod` shows only `connfem` loaded (`connfem 36864 0`). None of the WMT, Wi-Fi, Bluetooth, FM, or GPS kernel modules are loaded.
+- **Missing kernel device nodes & sysfs:** `/dev/wmtdetect`, `/dev/stp*`, `/dev/fm*`, `/dev/gps*`, `/sys/devices/platform/*conn*`, `/sys/devices/platform/*wmt*`, and `/sys/bus/platform/drivers/*wmt*` do not exist. `ip link` shows no `wlan0`, `p2p0`, or `ap0` interface.
+- **WMT daemon loop:** `vendor.connsys.driver.ready` remains `no`. `wmt_loader` and `wmt_launcher` continuously poll every ~300 ms:
+
+```text
+I wmt_loader: Can't open device node(/dev/wmtdetect) count(6637)
+I wmt_launcher: get property(vendor.connsys.driver.ready) is no
+```
+
+- **Kernel log limitation:** `dmesg` returns `dmesg: klogctl: Permission denied` over unrooted ADB, so it is not possible to tell from userspace alone whether `wmt_drv.ko` failed to load due to hardware failure (dead Connsys/RF/PMIC) or a software/boot-image mismatch.
+
+### Wi-Fi failure dump (`svc wifi enable` & `dumpsys wifi`)
+
+Every Wi-Fi enable attempt fails within ~1 second because the Wi-Fi vendor HAL (`android.hardware.wifi@1.0-service-lazy`) cannot find the driver state control node:
+
+```text
+I WifiService: setWifiEnabled package=com.android.shell uid=2000 enable=true
+E android.hardware.wifi@1.0-service-lazy: Failed to access driver state control param No such file or directory, 2: No such file or directory
+E android.hardware.wifi@1.0-service-lazy: Failed to load WiFi driver
+E android.hardware.wifi@1.0-service-lazy: Failed to initialize firmware mode controller
+E android.hardware.wifi@1.0-service-lazy: Wifi HAL start failed
+E HalDevMgr: Cannot start IWifi: 9 ()
+E WifiVendorHal: Failed to start vendor HAL
+E WifiNative: Failed to start vendor HAL
+E WifiNative: Failed to start Hal
+E WifiClientModeManager[unknown]: Failed to create ClientInterface. Sit in Idle
+E WifiActiveModeWarden: ClientModeManager start failed!ConcreteClientModeManager{id=13088390 iface=null role=null}
+I WifiScanningService: wifi driver unloaded
+```
+
+`dumpsys wifi` confirms:
+- `Current wifi mode: DisabledState` (`mClientInterfaceName: null`, `mIfaceIsUp: false`)
+- `HalDeviceManager`: `mInterfaceInfoCache: {}`, `mDebugChipsInfo: null`
+- `WifiController` history: every `CMD_WIFI_TOGGLED` (`EnabledState`) transitions back to `DisabledState` on `CMD_STA_START_FAILURE` (~1 second later).
+
+### Bluetooth failure dump (`svc bluetooth enable` & `dumpsys bluetooth_manager`)
+
+Even though `ro.ril.oem.btmac` is set (`94:D3:31:C2:83:AF`), `mtk.hal.bt@1.1-impl` cannot open `/dev/stpbt`, causing `com.android.bluetooth` to abort (`SIGABRT`) repeatedly:
+
+```text
+W mtk.hal.bt@1.1-impl: Open: No pre-set Bluetooth Address!
+W [BT]    : mtk_bt_init #45
+E [BT]    : init_uart: Can't open /dev/stpbt (No such file or directory), errno[2]
+E mtk.hal.bt@1.1-impl: Open: fd -1 is invalid!
+F droid.bluetoot: [1210/185242.979722:FATAL:hci_layer_android.cc(122)] Check failed: status == Status::SUCCESS.
+F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 12711 (HwBinder:12659_), pid 12659 (droid.bluetooth)
+E mtk.hal.bt-state-machine: VendorInterface -> Unable to call initializationComplete(ERR)
+E BluetoothManagerService: MESSAGE_BLUETOOTH_SERVICE_DISCONNECTED(1)
+```
+
+`dumpsys bluetooth_manager` recorded 9 crashes (`Disabled due to CRASH by android`) with `enabled: false` and `state: OFF`.
 
 ## Set up ADB and Fastboot
 
@@ -134,6 +195,34 @@ Use the three originals from the `images/` directory of the Global `ice` Fastboo
 `Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
 
 The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. A permanent flash and a vbmeta write remain untested.
+
+## Optimization stock rom
+
+Use [Optimize-StockRom.ps1](scripts/Optimize-StockRom.ps1) over ADB to reduce RAM usage, disable background telemetry/bloatware, and speed up UI responsiveness on stock Android 12 Go (`V13.0.24.0.SGMMIXM`).
+
+> [!IMPORTANT]
+> **Launcher protection:** On Android 12 Go (`ice`), `com.gogo.launcher` (`GoGoLauncher`) is the only home launcher besides `FallbackHome`. Never disable or uninstall `com.gogo.launcher`—the script explicitly protects it along with `SystemUI`, `Settings`, `Phone`, `DSU`, and Google Play Services.
+
+Preview changes first with `-WhatIf`, then apply or restore:
+
+```powershell
+# Preview all changes without modifying the phone
+.\scripts\Optimize-StockRom.ps1 -WhatIf
+
+# Apply debloat, animation scale 0.0, app freezer, and cache trim
+.\scripts\Optimize-StockRom.ps1 -Mode Apply -AnimationScale 0.0
+
+# Include optional apps (TalkBack, Google TTS, Assistant, FM Radio)
+.\scripts\Optimize-StockRom.ps1 -Mode Apply -IncludeOptional
+
+# Re-enable disabled packages and restore 1.0x animations
+.\scripts\Optimize-StockRom.ps1 -Mode Restore
+```
+
+What the script changes:
+- **Reversible debloat (`pm disable-user --user 0`):** Disables Xiaomi/Google/MediaTek background bloat and logging services (`com.miui.analytics.go`, `com.miui.android.fashiongallery`, `com.xiaomi.discover`, `com.miui.cleaner.go`, `com.google.android.apps.safetycore`, `com.google.android.gms.location.history`, `com.google.android.feedback`, `com.debug.loggerui`, `com.android.traceur`, print/daydream/bookmark stubs, and MediaTek test services).
+- **UI & responsiveness:** Sets `window_animation_scale`, `transition_animation_scale`, and `animator_duration_scale` (default `0.0`).
+- **RAM & background control:** Enables Android 12 `cached_apps_freezer`, disables `wifi_scan_always_enabled` and `ble_scan_always_enabled`, and runs `pm trim-caches 4096M`. Stock Android 12 Go (`ro.config.low_ram=true`) already configures ~1.37 GB of zRAM swap on ~1.8 GB total RAM; kernel zRAM size cannot be resized over ADB without root, so RAM gains come from halting background bloat and freezing cached apps.
 
 ## Local ROM files
 
