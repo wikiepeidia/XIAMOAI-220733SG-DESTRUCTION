@@ -2,34 +2,15 @@
 
 A Windows PowerShell lab for experimenting with Generic System Images (GSIs) on the Redmi A1. Xiaomi lists `220733SG` as a Redmi A1 model. [Xiaomi user guide](https://alsgp0.fds.api.xiaomi.com/xiaomi-b2c-i18n-upload/user-guides/99fed17467d28a57e5ff1a2eccd8ff75.pdf#page=5)
 
+> [!CAUTION]
+> **Warning:** Running or installing custom ROMs, GSIs, or modified boot images can cause unknown damage to your device (including bootloops, data loss, or permanent bricking). Proceed at your own risk.
+
 > [!WARNING]
-> **Hardware / Stock Connectivity Disclaimer:** On this specific test unit, **both Wi-Fi and Bluetooth fail on stock Android 12 (`V13.0.24.0.SGMMIXM`)** because the MediaTek Connsys/WMT connectivity subsystem does not initialize (`vendor.connsys.driver.ready=no`, `/dev/wmtdetect` and `/dev/stpbt` missing). The Bluetooth (and Wi-Fi) failures reported in the DSU GSI sections below therefore do **not** prove those GSIs are broken on a healthy Redmi A1. Whether this unit's connectivity failure existed prior to earlier flashing/vbmeta experiments or is a hardware/modem fault is unconfirmed without root `dmesg` or pre-modification logs. See [Wi-Fi and Bluetooth failure analysis](#wi-fi-and-bluetooth-failure-analysis-stock-android-12).
-
-## Confirmed ROM
-
-**LineageOS 20 (Android 13)** booted via Dynamic System Updates (DSU) on the Redmi A1 `220733SG` (`ice`). ADB confirmed `sys.boot_completed=1` for build `20.0-20251021-UNOFFICIAL-a64_bvN`. The owner reported that Bluetooth did not work in the guest. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-20-td/lineage-20.0-20251021-UNOFFICIAL-a64_bvN.img.gz/download)
-
-<p>
-  <img src="Pictures/Screenshot_20261209-193734_Setup%20Wizard.png" alt="LineageOS setup wizard on the Redmi A1" width="260">
-  <img src="Pictures/Screenshot_20261209-194337_Param%C3%A8tres.png" alt="About device showing Android 13 and LineageOS 20 build 20251021 a64_bvN" width="260">
-</p>
-
-**LineageOS 21 (Android 14)** booted via DSU on the same Redmi A1. ADB confirmed `sys.boot_completed=1` for the November 9, 2026 build `21.0-20261109-UNOFFICIAL-a64_bvN`. This is the highest Android version confirmed on this phone so far. The owner reported the same Bluetooth issue as on LineageOS 20. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-td/lineage-21.0-20261109-UNOFFICIAL-a64_bvN.img.gz/download)
-
-<img src="Pictures/Screenshot_20261209-200112_Defini%C3%A7%C3%B5es.png" alt="About device showing Android 14 and the November 2026 LineageOS 21 build" width="260">
-
-**TrebleDroid AOSP (Android 13)** booted via DSU using the `arm32_binder64-ab-vanilla` image from build `ci-20230905`. ADB confirmed `sys.boot_completed=1`. The Bluetooth enable test briefly reached `BLE_TURNING_ON`, then the adapter returned to `OFF`. [TrebleDroid release and downloads](https://github.com/TrebleDroid/treble_experimentations/releases/tag/ci-20230905)
-
-<p>
-  <img src="Pictures/Screenshot_20261209-201400.png" alt="Android version screen showing Android 13 and TrebleDroid build 230905" width="260">
-  <img src="Pictures/Screenshot_20261209-201407.png" alt="TrebleDroid AOSP home screen on the Redmi A1" width="260">
-</p>
-
-Use DSU for ROM experiments on this phone. It boots the GSI as a guest and keeps the stock system available. These tests used one-time boots, so a normal restart returns to stock Android. [Android DSU guide](https://developer.android.com/topic/dsu)
+> **Disclaimer:** GSI builds are **unstable and not community tested** for the Redmi A1 (`220733SG` / `ice`). Expect bugs, incomplete hardware support, or regressions.
 
 ## Current device state
 
-Stock baseline verified before the LineageOS DSU boot.
+Stock baseline verified before GSI and root experiments.
 
 | Check | Observed value |
 | --- | --- |
@@ -40,65 +21,7 @@ Stock baseline verified before the LineageOS DSU boot.
 | Partitions | A/B updates, Virtual A/B, and dynamic partitions enabled, stock boot confirmed on slot `_a` |
 | Bootloader | Unlocked (`ro.boot.flash.locked=0`, `ro.boot.verifiedbootstate=orange`), `ro.boot.vbmeta.device_state` unset |
 
-**Boot behavior reported by the owner** — the phone sometimes shows a dm-verity warning and powers off after five seconds unless the power button is pressed. The owner previously tried flashing with dm-verity disabled. The live vbmeta contents and the cause of the warning remain unverified.
-
-## Wi-Fi and Bluetooth failure analysis (Stock Android 12)
-
-Diagnostics collected over ADB on stock Android 12 (`V13.0.24.0.SGMMIXM`, `gsi_tool status` = `normal`, SoC `MT6761V/WBB`, Connsys chip ID `0x6761`) show that **both Wi-Fi and Bluetooth fail at the MediaTek Connsys/WMT kernel-driver layer**, not in Android userspace or a GSI.
-
-### Root cause summary
-
-- **Connsys/WMT drivers are not loaded:** `/vendor/lib/modules/` contains `wmt_drv.ko`, `wmt_chrdev_wifi.ko`, `wlan_drv_gen4m.ko`, `bt_drv_connac1x.ko`, `fmradio_drv_mt6631.ko`, and `gps_drv.ko`, but `lsmod` shows only `connfem` loaded (`connfem 36864 0`). None of the WMT, Wi-Fi, Bluetooth, FM, or GPS kernel modules are loaded.
-- **Missing kernel device nodes & sysfs:** `/dev/wmtdetect`, `/dev/stp*`, `/dev/fm*`, `/dev/gps*`, `/sys/devices/platform/*conn*`, `/sys/devices/platform/*wmt*`, and `/sys/bus/platform/drivers/*wmt*` do not exist. `ip link` shows no `wlan0`, `p2p0`, or `ap0` interface.
-- **WMT daemon loop:** `vendor.connsys.driver.ready` remains `no`. `wmt_loader` and `wmt_launcher` continuously poll every ~300 ms:
-
-```text
-I wmt_loader: Can't open device node(/dev/wmtdetect) count(6637)
-I wmt_launcher: get property(vendor.connsys.driver.ready) is no
-```
-
-- **Kernel log limitation:** `dmesg` returns `dmesg: klogctl: Permission denied` over unrooted ADB, so it is not possible to tell from userspace alone whether `wmt_drv.ko` failed to load due to hardware failure (dead Connsys/RF/PMIC) or a software/boot-image mismatch.
-
-### Wi-Fi failure dump (`svc wifi enable` & `dumpsys wifi`)
-
-Every Wi-Fi enable attempt fails within ~1 second because the Wi-Fi vendor HAL (`android.hardware.wifi@1.0-service-lazy`) cannot find the driver state control node:
-
-```text
-I WifiService: setWifiEnabled package=com.android.shell uid=2000 enable=true
-E android.hardware.wifi@1.0-service-lazy: Failed to access driver state control param No such file or directory, 2: No such file or directory
-E android.hardware.wifi@1.0-service-lazy: Failed to load WiFi driver
-E android.hardware.wifi@1.0-service-lazy: Failed to initialize firmware mode controller
-E android.hardware.wifi@1.0-service-lazy: Wifi HAL start failed
-E HalDevMgr: Cannot start IWifi: 9 ()
-E WifiVendorHal: Failed to start vendor HAL
-E WifiNative: Failed to start vendor HAL
-E WifiNative: Failed to start Hal
-E WifiClientModeManager[unknown]: Failed to create ClientInterface. Sit in Idle
-E WifiActiveModeWarden: ClientModeManager start failed!ConcreteClientModeManager{id=13088390 iface=null role=null}
-I WifiScanningService: wifi driver unloaded
-```
-
-`dumpsys wifi` confirms:
-- `Current wifi mode: DisabledState` (`mClientInterfaceName: null`, `mIfaceIsUp: false`)
-- `HalDeviceManager`: `mInterfaceInfoCache: {}`, `mDebugChipsInfo: null`
-- `WifiController` history: every `CMD_WIFI_TOGGLED` (`EnabledState`) transitions back to `DisabledState` on `CMD_STA_START_FAILURE` (~1 second later).
-
-### Bluetooth failure dump (`svc bluetooth enable` & `dumpsys bluetooth_manager`)
-
-Even though `ro.ril.oem.btmac` is set (`94:D3:31:C2:83:AF`), `mtk.hal.bt@1.1-impl` cannot open `/dev/stpbt`, causing `com.android.bluetooth` to abort (`SIGABRT`) repeatedly:
-
-```text
-W mtk.hal.bt@1.1-impl: Open: No pre-set Bluetooth Address!
-W [BT]    : mtk_bt_init #45
-E [BT]    : init_uart: Can't open /dev/stpbt (No such file or directory), errno[2]
-E mtk.hal.bt@1.1-impl: Open: fd -1 is invalid!
-F droid.bluetoot: [1210/185242.979722:FATAL:hci_layer_android.cc(122)] Check failed: status == Status::SUCCESS.
-F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 12711 (HwBinder:12659_), pid 12659 (droid.bluetooth)
-E mtk.hal.bt-state-machine: VendorInterface -> Unable to call initializationComplete(ERR)
-E BluetoothManagerService: MESSAGE_BLUETOOTH_SERVICE_DISCONNECTED(1)
-```
-
-`dumpsys bluetooth_manager` recorded 9 crashes (`Disabled due to CRASH by android`) with `enabled: false` and `state: OFF`.
+**Boot behavior reported by the owner** — the phone sometimes shows a dm-verity warning and powers off after five seconds unless the power button is pressed.
 
 ## Set up ADB and Fastboot
 
@@ -134,6 +57,65 @@ When the phone is already in Fastboot mode, use these read-only checks with only
 .\.tools\platform-tools\fastboot.exe getvar unlocked
 .\.tools\platform-tools\fastboot.exe getvar is-userspace
 ```
+
+## Unlock the bootloader (mtkclient Live ISO)
+
+On the Redmi A1 (`220733SG` / `ice`, MediaTek MT6761), standard `fastboot oem unlock` and `fastboot flashing unlock` commands are blocked by the bootloader (typically failing with `Err:0x1002`). If your unit is still locked (`ro.boot.flash.locked=1`), unlock it in MediaTek **BROM mode** using [bkerler/mtkclient](https://github.com/bkerler/mtkclient) via its **LiveDVD Linux ISO** (booting the Live ISO from a USB drive avoids Windows MediaTek VCOM / UsbDk driver issues).
+
+> [!CAUTION]
+> **Data wipe:** Unlocking the bootloader erases all user data and puts the device in the `orange` unlocked state. Back up anything important first.
+
+1. **Prepare the phone:** In Android, enable **Developer options** → **OEM unlocking** and **USB debugging**, then **power off** the phone completely.
+2. **Boot the mtkclient LiveDVD ISO:** Flash the Live ISO from [bkerler/mtkclient](https://github.com/bkerler/mtkclient) to a USB drive (e.g., with Rufus or Ventoy), boot your PC from it, and open a terminal (or launch `python mtk_gui.py`).
+3. **Enter BROM mode:** Hold **Volume Up + Volume Down** on the powered-off phone and plug in the USB cable while keeping the buttons held until `mtkclient` detects the MT6761 chip.
+4. **Wipe userdata and unlock `seccfg`:**
+
+```bash
+python mtk e metadata,userdata,md_udc
+# If md_udc is not present on your partition table, run:
+# python mtk e metadata,userdata
+
+python mtk da seccfg unlock
+python mtk reset
+```
+
+5. **Verify:** After rebooting into Android, re-enable USB debugging and run `.\scripts\Get-DeviceReport.ps1` to confirm `ro.boot.flash.locked=0` and `ro.boot.verifiedbootstate=orange`.
+
+## Test vbmeta preflight
+
+Use the three originals from the `images/` directory of the Global `ice` Fastboot archive for `V13.0.24.0.SGMMIXM`. Put `vbmeta.img`, `vbmeta_system.img`, and `vbmeta_vendor.img` in `vbmeta/stock-V13.0.24.0.SGMMIXM/`, or pass that directory with `-StockDirectory`. The script compares each file against the SHA-256 of the matching stock image.
+
+```powershell
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Offline
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Android
+.\scripts\Test-VbmetaPreflight.ps1 -Mode Fastboot
+```
+
+`Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
+
+The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. A permanent flash and a vbmeta write remain untested.
+
+## Confirmed ROM (GSI)
+
+**LineageOS 20 (Android 13)** booted via Dynamic System Updates (DSU) on the Redmi A1 `220733SG` (`ice`). ADB confirmed `sys.boot_completed=1` for build `20.0-20251021-UNOFFICIAL-a64_bvN`. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-20-td/lineage-20.0-20251021-UNOFFICIAL-a64_bvN.img.gz/download)
+
+<p>
+  <img src="Pictures/Screenshot_20261209-193734_Setup%20Wizard.png" alt="LineageOS setup wizard on the Redmi A1" width="260">
+  <img src="Pictures/Screenshot_20261209-194337_Param%C3%A8tres.png" alt="About device showing Android 13 and LineageOS 20 build 20251021 a64_bvN" width="260">
+</p>
+
+**LineageOS 21 (Android 14)** booted via DSU on the same Redmi A1. ADB confirmed `sys.boot_completed=1` for the November 9, 2026 build `21.0-20261109-UNOFFICIAL-a64_bvN`. This is the highest Android version confirmed on this phone so far. [Download Andy Yan’s exact `a64_bvN` GSI](https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-td/lineage-21.0-20261109-UNOFFICIAL-a64_bvN.img.gz/download)
+
+<img src="Pictures/Screenshot_20261209-200112_Defini%C3%A7%C3%B5es.png" alt="About device showing Android 14 and the November 2026 LineageOS 21 build" width="260">
+
+**TrebleDroid AOSP (Android 13)** booted via DSU using the `arm32_binder64-ab-vanilla` image from build `ci-20230905`. ADB confirmed `sys.boot_completed=1`. [TrebleDroid release and downloads](https://github.com/TrebleDroid/treble_experimentations/releases/tag/ci-20230905)
+
+<p>
+  <img src="Pictures/Screenshot_20261209-201400.png" alt="Android version screen showing Android 13 and TrebleDroid build 230905" width="260">
+  <img src="Pictures/Screenshot_20261209-201407.png" alt="TrebleDroid AOSP home screen on the Redmi A1" width="260">
+</p>
+
+Use DSU for ROM experiments on this phone. It boots the GSI as a guest and keeps the stock system available. These tests used one-time boots, so a normal restart returns to stock Android. [Android DSU guide](https://developer.android.com/topic/dsu)
 
 ## Run a GSI through DSU
 
@@ -182,20 +164,6 @@ if ($LASTEXITCODE -ne 0 -or ($deviceHash -split '\s+')[0] -ne $sha256) {
 
 5. **Return to stock and clean up.** Reboot normally from the one-time guest. Once the vbmeta preflight confirms stock Android, use **Discard** in the DSU notification or run `gsi_tool wipe` to delete the guest. Remove the staged `.img.gz` copy from the phone’s Downloads folder separately. On this Redmi, `gsi_tool wipe` reclaimed the guest storage but reported a metadata-key cleanup error. After another stock reboot, the status was `normal` and the DSU notification was gone.
 
-## Test vbmeta preflight
-
-Use the three originals from the `images/` directory of the Global `ice` Fastboot archive for `V13.0.24.0.SGMMIXM`. Put `vbmeta.img`, `vbmeta_system.img`, and `vbmeta_vendor.img` in `vbmeta/stock-V13.0.24.0.SGMMIXM/`, or pass that directory with `-StockDirectory`. The script compares each file against the SHA-256 of the matching stock image.
-
-```powershell
-.\scripts\Test-VbmetaPreflight.ps1 -Mode Offline
-.\scripts\Test-VbmetaPreflight.ps1 -Mode Android
-.\scripts\Test-VbmetaPreflight.ps1 -Mode Fastboot
-```
-
-`Offline` checks the three stock files. `Android` also checks the model, exact firmware fingerprint, unlock state, slot, and presence of the vbmeta partitions. With the phone already in Fastboot, `Fastboot` checks the product and current slot and reports the optional lock, mode, and partition size variables. These checks are read-only and cannot establish what is currently stored in the phone's vbmeta partitions.
-
-The attempt to enter Fastbootd dropped the USB connection. When bootloader Fastboot came back, the active slot had changed from `b` to `a`. Stock Android later booted successfully from `a`. The stock `system` partition was about 936 MB, smaller than the tested images, and Virtual A/B snapshot allocations were still visible. The lab used DSU for every successful GSI boot. A permanent flash and a vbmeta write remain untested.
-
 ## Optimization stock rom
 
 Use [Optimize-StockRom.ps1](scripts/Optimize-StockRom.ps1) over ADB to reduce RAM usage, disable background telemetry/bloatware, and speed up UI responsiveness on stock Android 12 Go (`V13.0.24.0.SGMMIXM`).
@@ -223,6 +191,33 @@ What the script changes:
 - **Reversible debloat (`pm disable-user --user 0`):** Disables Xiaomi/Google/MediaTek background bloat and logging services (`com.miui.analytics.go`, `com.miui.android.fashiongallery`, `com.xiaomi.discover`, `com.miui.cleaner.go`, `com.google.android.apps.safetycore`, `com.google.android.gms.location.history`, `com.google.android.feedback`, `com.debug.loggerui`, `com.android.traceur`, print/daydream/bookmark stubs, and MediaTek test services).
 - **UI & responsiveness:** Sets `window_animation_scale`, `transition_animation_scale`, and `animator_duration_scale` (default `0.0`).
 - **RAM & background control:** Enables Android 12 `cached_apps_freezer`, disables `wifi_scan_always_enabled` and `ble_scan_always_enabled`, and runs `pm trim-caches 4096M`. Stock Android 12 Go (`ro.config.low_ram=true`) already configures ~1.37 GB of zRAM swap on ~1.8 GB total RAM; kernel zRAM size cannot be resized over ADB without root, so RAM gains come from halting background bloat and freezing cached apps.
+
+## Root stock Android 12 (Magisk)
+
+The Redmi A1 (`220733SG` / `ice`) runs an `armv7l` kernel with an `armeabi-v7a` userspace, so the official multi-arch [Magisk](https://github.com/topjohnwu/Magisk) APK (`v31.1` / `31100`) patches the stock `boot.img` directly using `armeabi-v7a` binaries.
+
+1. **Extract `boot.img`** from the matching `V13.0.24.0.SGMMIXM` Global `ice` Fastboot archive into `images/stock-V13.0.24.0.SGMMIXM/boot.img` (`67108864` bytes).
+2. **Install Magisk and push `boot.img`** to `/storage/emulated/0/Download/boot.img` over ADB.
+3. **Patch in the Magisk app:** Open **Magisk** → **Install** → **Select and Patch a File**, pick `Download/boot.img`, and tap **Let's Go**. Magisk detects `armeabi-v7a`, patches the ramdisk (`Pre-init storage partition: md_udc`), and writes `Download/magisk_patched-31100_GLM3N.img`.
+
+<img src="Pictures/Screenshot_20261210-192435.png" alt="Magisk 31.1 patching stock boot.img on Redmi A1 showing armeabi-v7a and All done" width="260">
+
+4. **Pull and flash in Fastboot (active slot `_a`):** Pull the patched image to `images/stock-V13.0.24.0.SGMMIXM/`, reboot to bootloader (`adb reboot bootloader`), and flash `boot_a` (keeping the stock `boot.img` ready to restore if needed). Confirmed working on `V13.0.24.0.SGMMIXM` (`31.1:MAGISKSU`).
+
+### Root memory & zRAM tuning (`Optimize_Magiskroot.ps1`)
+
+With Magisk root active, [Optimize_Magiskroot.ps1](scripts/Optimize_Magiskroot.ps1) resizes `/dev/block/zram0` (stock is `1440743424` bytes / ~1374 MB with `lz4`), tunes VM sysctls (`vm.swappiness=180`, `vm.page-cluster=0`, `vm.vfs_cache_pressure=100`, `vm.dirty_background_ratio=5`, `vm.dirty_ratio=15`), trims caches, and optionally installs a Magisk `service.d` boot script (`/data/adb/service.d/99-redmi-a1-zram.sh`).
+
+```powershell
+# Preview root zRAM & sysctl changes
+.\scripts\Optimize_Magiskroot.ps1 -WhatIf -PersistBoot
+
+# Resize zRAM to 2048 MB (lz4) and persist across reboots
+.\scripts\Optimize_Magiskroot.ps1 -Mode Apply -ZramSizeMB 2048 -ZramAlgorithm lz4 -PersistBoot
+
+# Restore stock 1374 MB zRAM and remove the boot script
+.\scripts\Optimize_Magiskroot.ps1 -Mode Restore
+```
 
 ## Local ROM files
 
